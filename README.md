@@ -50,11 +50,17 @@ An interactive Streamlit dashboard provides loan risk assessment, visual insight
 Loan_Risk_Default_Platform/
 │
 ├── outputs/
+│   ├── best_loan_default_pipeline.joblib
+│   ├── best_model_name.txt
 │   └── model_comparison_metrics.csv
 │
 ├── Loan_Dataset.csv
 │
 ├── Loan_Risk_EDA_SMOTE_Model_Comparison (1).ipynb
+│
+├── screenshots/
+│   ├── risk-assessment-high-risk.png
+│   └── risk-assessment-low-risk.png
 │
 ├── app.py
 │

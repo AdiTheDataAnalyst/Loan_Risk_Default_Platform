@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -16,6 +17,8 @@ from sklearn.tree import DecisionTreeClassifier
 
 
 st.set_page_config(page_title="LoanLens | Risk Intelligence", page_icon="◈", layout="wide")
+
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 
 st.markdown(
@@ -45,8 +48,8 @@ st.markdown(
 
 @st.cache_data
 def load_portfolio():
-    path = Path("Loan_Dataset.csv")
-    return pd.read_csv(path) if path.exists() else pd.DataFrame()
+    path = PROJECT_ROOT / "Loan_Dataset.csv"
+    return pd.read_csv(path).drop_duplicates().reset_index(drop=True)
 
 
 def risk_score(v: dict) -> float:
@@ -80,7 +83,7 @@ def train_comparison_models(portfolio: pd.DataFrame) -> dict:
         "Decision Tree": DecisionTreeClassifier(max_depth=8, min_samples_leaf=25, class_weight="balanced", random_state=42),
         "Random Forest": RandomForestClassifier(n_estimators=120, min_samples_leaf=12, class_weight="balanced", n_jobs=-1, random_state=42),
     }
-    return {name: Pipeline([("preprocessor", preprocessor), ("model", estimator)]).fit(features, target)
+    return {name: Pipeline([("preprocessor", clone(preprocessor)), ("model", estimator)]).fit(features, target)
             for name, estimator in estimators.items()}
 
 
@@ -106,7 +109,7 @@ def render_model_comparison(portfolio: pd.DataFrame, values: dict) -> None:
     if portfolio.empty or "Default" not in portfolio:
         st.error("The portfolio dataset with a Default column is required to compare models.")
         return
-    metrics_path = Path("outputs") / "model_comparison_metrics.csv"
+    metrics_path = PROJECT_ROOT / "outputs" / "model_comparison_metrics.csv"
     if not metrics_path.exists():
         st.error(f"Model evaluation metrics file not found: {metrics_path}")
         return
@@ -189,7 +192,12 @@ def render_model_comparison(portfolio: pd.DataFrame, values: dict) -> None:
         ),
         margin=dict(l=55, r=30, t=45, b=65),
     )
-    st.plotly_chart(prediction_chart, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(
+        prediction_chart,
+        width="stretch",
+        alt="Predicted default probability by model",
+        config={"displayModeBar": False},
+    )
 
     st.subheader("Model performance")
     performance_chart = go.Figure()
@@ -227,13 +235,19 @@ def render_model_comparison(portfolio: pd.DataFrame, values: dict) -> None:
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         margin=dict(l=65, r=35, t=70, b=70),
     )
-    st.plotly_chart(performance_chart, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(
+        performance_chart,
+        width="stretch",
+        alt="Accuracy, precision, recall, F1 score, and ROC-AUC by model",
+        config={"displayModeBar": False},
+    )
 
     st.subheader("Evaluation metrics")
     st.dataframe(
         metrics[required_columns].style.format({column: "{:.1%}" for column in metric_columns}),
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
+        alt="Evaluation metrics for each model",
     )
 
 
@@ -245,18 +259,19 @@ with st.sidebar:
     st.divider()
     page = st.radio("Page", ["Risk assessment", "Model comparison"])
     st.divider()
-    st.markdown("### Applicant profile")
-    age = st.slider("Age", 18, 85, 38)
-    income = st.number_input("Annual income ($)", 10_000, 500_000, 72_000, step=1_000)
-    employment = st.selectbox("Employment type", ["Full-time", "Part-time", "Self-employed", "Unemployed"])
-    st.markdown("### Credit & loan")
-    credit_score = st.slider("Credit score", 300, 850, 680)
-    loan_amount = st.number_input("Loan amount ($)", 1_000, 500_000, 45_000, step=1_000)
-    interest_rate = st.slider("Interest rate (%)", 1.0, 30.0, 9.5, 0.1)
-    term = st.select_slider("Loan term (months)", options=[12, 24, 36, 48, 60, 72], value=36)
-    dti = st.slider("Debt-to-income ratio", 0.01, 0.95, 0.31, 0.01)
-    has_cosigner = st.radio("Co-signer", ["No", "Yes"], horizontal=True)
-    calculate = st.button("Assess application")
+    with st.form("applicant_profile"):
+        st.markdown("### Applicant profile")
+        age = st.slider("Age", 18, 85, 38)
+        income = st.number_input("Annual income ($)", 10_000, 500_000, 72_000, step=1_000)
+        employment = st.selectbox("Employment type", ["Full-time", "Part-time", "Self-employed", "Unemployed"])
+        st.markdown("### Credit & loan")
+        credit_score = st.slider("Credit score", 300, 850, 680)
+        loan_amount = st.number_input("Loan amount ($)", 1_000, 500_000, 45_000, step=1_000)
+        interest_rate = st.slider("Interest rate (%)", 1.0, 30.0, 9.5, 0.1)
+        term = st.select_slider("Loan term (months)", options=[12, 24, 36, 48, 60, 72], value=36)
+        dti = st.slider("Debt-to-income ratio", 0.01, 0.95, 0.31, 0.01)
+        has_cosigner = st.radio("Co-signer", ["No", "Yes"], horizontal=True)
+        calculate = st.form_submit_button("Assess application", width="stretch")
 
 values = {"age": age, "income": income, "employment": employment, "credit_score": credit_score,
           "loan_amount": loan_amount, "interest_rate": interest_rate, "term": term, "dti": dti,
@@ -294,7 +309,12 @@ with left:
                "steps": [{"range": [0, 12], "color": "#e8f6ef"}, {"range": [12, 28], "color": "#fff5d9"}, {"range": [28, 100], "color": "#fdebed"}]}
     ))
     fig.update_layout(height=300, margin=dict(l=25, r=25, t=55, b=10), paper_bgcolor="white", font_color="#172033")
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(
+        fig,
+        width="stretch",
+        alt="Estimated default probability for the current applicant",
+        config={"displayModeBar": False},
+    )
 
 with right:
     st.subheader("What is influencing this score")
@@ -306,7 +326,12 @@ with right:
     fig2.add_vline(x=0, line_color="#98a2b3")
     fig2.update_layout(height=300, margin=dict(l=150, r=25, t=15, b=10), paper_bgcolor="white", plot_bgcolor="white",
                        xaxis=dict(visible=False), yaxis=dict(automargin=True, tickfont=dict(size=13, color="#172033")))
-    st.plotly_chart(fig2, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(
+        fig2,
+        width="stretch",
+        alt="Factors increasing or decreasing the applicant's risk score",
+        config={"displayModeBar": False},
+    )
 
 st.divider()
 st.subheader("Decision brief")
